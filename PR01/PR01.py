@@ -210,43 +210,52 @@ def pedir_grupo(datos: dict[str, list[dict]]) -> str:
         if grupo in grupos:
             return grupo
         print("Grupo no válido.")
-def generar_id_alumno(datos: dict[str, list[dict]], grupo: str) -> str:
-
-    # sacamos el número de grupo cortando por el final
-    numero_grupo = grupo[-1] 
-
-    prefijo = f"ALU{numero_grupo}"
+def generar_id_secuencial(datos: dict[str, list[dict]], hoja: str, prefijo: str, digitos: int = 2) -> str:
 
     numeraciones = []
 
-    for alumno in datos["Alumnos"]:
-        id_persona = str(alumno["id_persona"])
-        # si empieza por el prefijo el id de la persona, significa que es de ese grupo
+    for persona in datos[hoja]:
+        id_persona = str(persona["id_persona"])
+        # si el id empieza por el prefijo, significa que es del tipo de persona que buscamos
         if id_persona.startswith(prefijo):
 
-            #sacamos la parte numérica desde la longitud del prefijo hasta el final
+            # sacamos la parte numérica desde la longitud del prefijo hasta el final
             parte_numerica = id_persona[len(prefijo):]
-            #la pasamos a número para poder sumar
+            # la pasamos a número para poder sumar
             numero = int(parte_numerica)
 
-            #la añadimos a la lista de numeraciones para luego sacar el max y sumarle 1.
+            # la añadimos a la lista de numeraciones para luego sacar el max y sumarle 1
             numeraciones.append(numero)
-    #sacamos el siguiente con el max mas 1, si no hay nada en siguiente, le pondrá 0 con default
-    siguiente = max(numeraciones, default= 0) + 1
 
-    #formateamos el id con 2 numeros siempre por si sale 1 que sea 01
-    return f"{prefijo}{siguiente:02d}"
+    # sacamos el siguiente con el max más 1, si la lista está vacía, default pone 0
+    siguiente = max(numeraciones, default=0) + 1
 
+    # formateamos el id con los dígitos indicados siempre, por si sale 1 que sea 01 (o 001 con 3 dígitos)
+    return f"{prefijo}{siguiente:0{digitos}d}"
+
+def pedir_turno() -> str:
+    while True:
+        turno = input("Turno (Mañana/Tarde): ").strip().capitalize()
+        if turno in ("Mañana", "Tarde"):
+            return turno
+        print("Turno no válido.")
+
+def pedir_zona() -> str:
+    zonas = ("Planta Baja", "Planta 1", "Planta 2")
+    while True:
+        texto = input("Zona (Planta Baja/Planta 1/Planta 2): ").strip().lower()
+        for zona in zonas:
+            if texto == zona.lower():
+                return zona
+        print("Zona no válida.")
 def alta_alumno(datos: dict[str, list[dict]]):
-    print(len(datos["Alumnos"]))
-
     nombre = pedir_texto("Dime el nombre del alumno que quieras matricular").title()
     apellidos = pedir_texto("Dime los apellidos del alumno que quieras matricular").title()
     telefono = pedir_texto("Dime el teléfono del alumno a matricular")
     email_personal = pedir_texto("Dime el email del alumno a matricular")
     grupo = pedir_grupo(datos)
 
-    id_alumno = generar_id_alumno(datos,grupo)
+    id_alumno = generar_id_secuencial(datos, "Alumnos","ALU")
     email_corporativo = generar_email_corporativo(id_alumno)
 
     alumno = {
@@ -263,7 +272,84 @@ def alta_alumno(datos: dict[str, list[dict]]):
     }
     if alumno:
         datos["Alumnos"].append(alumno)
-        print(len(datos["Alumnos"]))
+        print(f"Alumno dado de alta correctamente con id: {id_alumno}")
+
+def generar_email_profesor(datos: dict[str, list[dict]], nombre: str, apellidos: str) -> str:
+    # tabla para quitar tildes y ñ
+    sustituciones = str.maketrans("áéíóúüñ", "aeiouun")
+
+    # inicial del nombre + primer apellido
+    primer_apellido = apellidos.split()[0]
+    base = f"{nombre[0]}{primer_apellido}".lower().translate(sustituciones)
+
+    existentes = []
+    for profesor in datos["Profesores"]:
+        correo = str(profesor["email_corporativo"]).lower()
+        existentes.append(correo)
+
+    email = f"{base}@g.educaand.es"
+    contador = 2
+    # si ya existe añadimos un número
+    while email in existentes:
+        email = f"{base}{contador}@g.educaand.es"
+        contador += 1
+    return email
+
+def obtener_asignaturas_profesor(profesor: dict) -> list:
+    texto = str(profesor["asignaturas_impartidas"]).strip()
+    asignaturas = []
+    if texto == "":
+        return asignaturas
+    for parte in texto.split(","):
+        asignaturas.append(parte.strip())
+    return asignaturas
+
+def alta_profesor(datos: dict[str, list[dict]]) -> None:
+    nombre = pedir_texto("Nombre")
+    apellidos = pedir_texto("Apellidos")
+    telefono = pedir_texto("Teléfono")
+    email_personal = pedir_texto("Email personal")
+
+    id_persona = generar_id_secuencial(datos, "Profesores", "PROF")
+    email_corporativo = generar_email_profesor(datos,nombre,apellidos)
+
+    profesor = {
+        "id_persona": id_persona,
+        "nombre": nombre,
+        "apellidos": apellidos,
+        "telefono": telefono,
+        "email_corporativo": email_corporativo,
+        "email_personal": email_personal,
+        "fecha_ingreso": date.today().isoformat(),
+        "fecha_salida": "",
+        "curso_academico": "2025-2026",
+        "asignaturas_impartidas": "",                                 
+    }
+    datos["Profesores"].append(profesor)
+    print(f"Profesor dado de alta con id {id_persona}.")
+
+def alta_conserje(datos: dict[str, list[dict]]) -> None:
+    nombre = pedir_texto("Nombre")
+    apellidos = pedir_texto("Apellidos")
+    telefono = pedir_texto("Teléfono")
+    email_personal = pedir_texto("Email personal")
+    turno = pedir_turno()
+
+    id_persona = generar_id_secuencial(datos, "Conserjeria", "CNS", 3)
+
+    conserje = {
+        "id_persona": id_persona,
+        "nombre": nombre,
+        "apellidos": apellidos,
+        "telefono": telefono,
+        "email_corporativo": "N/A",
+        "email_personal": email_personal,
+        "fecha_ingreso": date.today().isoformat(),
+        "fecha_salida": "",
+        "turno": turno,
+    }
+    datos["Conserjeria"].append(conserje)
+    print(f"Conserje dado de alta con id {id_persona}, turno de {turno.lower()}.")
 
 while True:
     mostrar_menu_principal()
@@ -272,6 +358,8 @@ while True:
         case 1:
             alta_alumno(datos)
         case 2:
-            pass
+            alta_profesor(datos)
+        case 3:
+            alta_conserje(datos)
         case 15:
             break
