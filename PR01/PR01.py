@@ -1,7 +1,8 @@
 import pandas as pd
 import pprint as p
+from datetime import date
 FILE_PATH = "PR01 Datos.xlsx"
-def cargar_datos():
+def cargar_datos() -> dict[str, list[dict]]:
     """ Carga los datos de la hoja que hay en el FILE_PATH y devuelve datos que es:
         dict[str:list[dict]]
     """
@@ -13,6 +14,14 @@ def cargar_datos():
             datos[nombre_hoja] = df.to_dict(orient="records")
     return datos
 datos = cargar_datos()
+def obtener_grupos(datos: dict[str, list[dict]]) -> list[str]:
+    grupos = []
+    for asignatura in datos["Asignaturas"]:
+        grupo = str(asignatura["grupo"]).strip().upper()
+        if grupo not in grupos:
+            grupos.append(grupo)
+    return grupos
+
 def formateo_alerta(alerta: str) -> str:
     return f"   [!] ALERTA: {alerta:<40}"
 
@@ -24,21 +33,21 @@ def esta_activo(persona: dict) -> bool:
     return texto in ("", "nan", "NaT", "<NA>", "None")
 
 
-def validar_personal_conserjería(datos: dict[str: list[dict[str: int | float | str]]]) -> str:
+def validar_personal_conserjería(datos: dict[str, list[dict]]) -> str:
     activos = [c for c in datos["Conserjeria"] if esta_activo(c)]
-    if len(activos) <= 4:
+    if len(activos) < 4:
         return f"Falta personal de conserjería"
     return ""
 
 
-def validar_personal_limpieza(datos: dict[str: list[dict[str: int | float | str]]]) -> str:
+def validar_personal_limpieza(datos: dict[str, list[dict]]) -> str:
     activos = [l for l in datos["Limpieza"] if esta_activo(l)]
-    if len(activos) <= 6:
+    if len(activos) < 6:
         return f"Falta personal de limpieza"
     return ""
 
 
-def validar_turno_conserjeria(datos: dict[str: list[dict[str: int | float | str]]]):
+def validar_turno_conserjeria(datos: dict[str, list[dict]]):
     mañana = 0
     tarde = 0
     lista_conserjes = datos["Conserjeria"]
@@ -55,7 +64,7 @@ def validar_turno_conserjeria(datos: dict[str: list[dict[str: int | float | str]
     return ""
 
 
-def validar_turno_limpieza(datos: dict[str: list[dict[str: int | float | str]]]):
+def validar_turno_limpieza(datos: dict[str, list[dict]]):
     mañana = 0
     tarde = 0
     lista_limpieza = datos["Limpieza"]
@@ -72,7 +81,7 @@ def validar_turno_limpieza(datos: dict[str: list[dict[str: int | float | str]]])
     return ""
 
 
-def validar_planta_turno_limpieza(datos: dict[str: list[dict[str: int | float | str]]]):
+def validar_planta_turno_limpieza(datos: dict[str, list[dict]]) -> str:
     conteo = {
         ("mañana", "planta baja"): 0,
         ("mañana", "planta 1"): 0,
@@ -82,9 +91,8 @@ def validar_planta_turno_limpieza(datos: dict[str: list[dict[str: int | float | 
         ("tarde", "planta 2"): 0,
     }
 
-    for limpiador in datos.get("Limpieza", []):
-        fecha_salida = limpiador.get("fecha_salida")
-        if fecha_salida is not None and str(fecha_salida).strip() not in ("", "nan", "NaT"):
+    for limpiador in datos["Limpieza"]:
+        if not esta_activo(limpiador):
             continue
 
         turno = str(limpiador.get("turno", "")).strip().lower()
@@ -95,28 +103,55 @@ def validar_planta_turno_limpieza(datos: dict[str: list[dict[str: int | float | 
 
     if any(cant == 0 for cant in conteo.values()):
         return f"Zonas asignadas al personal limpieza mal repartidos:"
-
-    if any(cant != 1 for cant in conteo.values()):
-        return f"Zonas asignadas al personal limpieza mal repartidos:"
+    
     return f"" 
+def validar_grupos_alumnos(datos: dict[str, list[dict]]) -> list[str]:
+    lista_errores = []
+    grupos = {}
 
-def generar_lista_alertas(datos):
-    lista_alertas = []
-    lista_alertas.append(validar_personal_conserjería(datos))
-    lista_alertas.append(validar_turno_conserjeria(datos))
-    lista_alertas.append(validar_personal_limpieza(datos))
-    lista_alertas.append(validar_turno_limpieza(datos))
-    lista_alertas.append(validar_planta_turno_limpieza(datos))
-    return lista_alertas
+    # Grupos que existen según las asignaturas
+    for asignatura in datos["Asignaturas"]:
+        clave = str(asignatura["grupo"]).strip().upper()
+        grupos[clave] = 0
+
+    # Contar alumnos activos por grupo
+    for alumno in datos["Alumnos"]:
+        if not esta_activo(alumno):
+            continue
+        grupo = str(alumno["grupo_actual"]).strip().upper()
+        grupos[grupo] = grupos.get(grupo, 0) + 1
+
+    # Generar alertas
+    for grupo, cantidad in grupos.items():
+        if cantidad < 10:
+            lista_errores.append(f"Faltan alumnos en {grupo} ({cantidad}/10 mínimo)")
+        elif cantidad > 20:
+            lista_errores.append(f"Sobran alumnos en {grupo} ({cantidad}/20 máximo)")
+
+    return lista_errores
+
+    
+
+def generar_lista_alertas(datos: dict[str, list[dict]]) -> list[str]:
+    alertas = [
+        validar_personal_conserjería(datos),
+        validar_turno_conserjeria(datos),
+        validar_personal_limpieza(datos),
+        validar_turno_limpieza(datos),
+        validar_planta_turno_limpieza(datos)
+
+]
+    alertas.extend(validar_grupos_alumnos(datos))
+    return [alerta for alerta in alertas if alerta]
 def alerta_principal(datos):
     lista_alertas = generar_lista_alertas(datos)
     print(f"[!] ALERTAS Y ESTADO DEL CENTRO")
     for alerta in lista_alertas:
         print(formateo_alerta(alerta))
 
+def generar_email_corporativo(id_persona: str) -> str:
+    return f"al{id_persona[3:]}@g.educaand.es"
 
-def validar_correo_alumno(email_corporativo: str) -> bool:
-    return email_corporativo.strip().endswith("@g.educaand.es")
 def mostrar_menu_principal():
     print("=" * 60)
     print(f"{'SISTEMA DE GESTIÓN ACADÉMICA - INSTITUTO DAW':^60}")
@@ -161,13 +196,81 @@ def pedir_entero(mensaje, minimo, maximo):
             return valor
         
         print(f"Debe estar entre {minimo} y {maximo}.")
+def pedir_texto(mensaje: str) -> str:
+    while True:
+        texto = input(f"{mensaje}: ").strip()
+        if texto:
+            return texto
+        print("No puede estar vacío.")
+
+def pedir_grupo(datos: dict[str, list[dict]]) -> str:
+    grupos = obtener_grupos(datos)
+    while True:
+        grupo = input(f"Grupo ({'/'.join(grupos)}): ").strip().upper()
+        if grupo in grupos:
+            return grupo
+        print("Grupo no válido.")
+def generar_id_alumno(datos: dict[str, list[dict]], grupo: str) -> str:
+
+    # sacamos el número de grupo cortando por el final
+    numero_grupo = grupo[-1] 
+
+    prefijo = f"ALU{numero_grupo}"
+
+    numeraciones = []
+
+    for alumno in datos["Alumnos"]:
+        id_persona = str(alumno["id_persona"])
+        # si empieza por el prefijo el id de la persona, significa que es de ese grupo
+        if id_persona.startswith(prefijo):
+
+            #sacamos la parte numérica desde la longitud del prefijo hasta el final
+            parte_numerica = id_persona[len(prefijo):]
+            #la pasamos a número para poder sumar
+            numero = int(parte_numerica)
+
+            #la añadimos a la lista de numeraciones para luego sacar el max y sumarle 1.
+            numeraciones.append(numero)
+    #sacamos el siguiente con el max mas 1, si no hay nada en siguiente, le pondrá 0 con default
+    siguiente = max(numeraciones, default= 0) + 1
+
+    #formateamos el id con 2 numeros siempre por si sale 1 que sea 01
+    return f"{prefijo}{siguiente:02d}"
+
+def alta_alumno(datos: dict[str, list[dict]]):
+    print(len(datos["Alumnos"]))
+
+    nombre = pedir_texto("Dime el nombre del alumno que quieras matricular").title()
+    apellidos = pedir_texto("Dime los apellidos del alumno que quieras matricular").title()
+    telefono = pedir_texto("Dime el teléfono del alumno a matricular")
+    email_personal = pedir_texto("Dime el email del alumno a matricular")
+    grupo = pedir_grupo(datos)
+
+    id_alumno = generar_id_alumno(datos,grupo)
+    email_corporativo = generar_email_corporativo(id_alumno)
+
+    alumno = {
+        "id_persona": id_alumno,
+        "nombre": nombre,
+        "apellidos": apellidos,
+        "telefono": telefono,
+        "email_corporativo": email_corporativo,
+        "email_personal": email_personal,
+        "fecha_ingreso": date.today().isoformat(),
+        "fecha_salida": "",
+        "grupo_actual": grupo,
+        "curso_academico": "2025-2026",
+    }
+    if alumno:
+        datos["Alumnos"].append(alumno)
+        print(len(datos["Alumnos"]))
 
 while True:
     mostrar_menu_principal()
     opcion = pedir_entero("Seleccione una opción",1,15)
     match (opcion):
         case 1:
-            pass
+            alta_alumno(datos)
         case 2:
             pass
         case 15:
