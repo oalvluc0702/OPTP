@@ -105,6 +105,7 @@ def validar_planta_turno_limpieza(datos: dict[str, list[dict]]) -> str:
         return f"Zonas asignadas al personal limpieza mal repartidos:"
     
     return f"" 
+
 def validar_grupos_alumnos(datos: dict[str, list[dict]]) -> list[str]:
     lista_errores = []
     grupos = {}
@@ -210,7 +211,8 @@ def pedir_grupo(datos: dict[str, list[dict]]) -> str:
         if grupo in grupos:
             return grupo
         print("Grupo no válido.")
-def generar_id_secuencial(datos: dict[str, list[dict]], hoja: str, prefijo: str, digitos: int = 2) -> str:
+
+def generar_id_secuencial(datos: dict[str, list[dict]], hoja: str, prefijo: str, digitos: int = 2, grupo: str ='DAW1') -> str:
 
     numeraciones = []
 
@@ -218,7 +220,8 @@ def generar_id_secuencial(datos: dict[str, list[dict]], hoja: str, prefijo: str,
         id_persona = str(persona["id_persona"])
         # si el id empieza por el prefijo, significa que es del tipo de persona que buscamos
         if id_persona.startswith(prefijo):
-
+            # sacamos el prefijo y le ponemos el número del grupo 
+            prefijo = prefijo+grupo[-1] 
             # sacamos la parte numérica desde la longitud del prefijo hasta el final
             parte_numerica = id_persona[len(prefijo):]
             # la pasamos a número para poder sumar
@@ -251,11 +254,11 @@ def pedir_zona() -> str:
 def alta_alumno(datos: dict[str, list[dict]]):
     nombre = pedir_texto("Dime el nombre del alumno que quieras matricular").title()
     apellidos = pedir_texto("Dime los apellidos del alumno que quieras matricular").title()
-    telefono = pedir_texto("Dime el teléfono del alumno a matricular")
+    telefono = int(pedir_texto("Dime el teléfono del alumno a matricular"))
     email_personal = pedir_texto("Dime el email del alumno a matricular")
     grupo = pedir_grupo(datos)
 
-    id_alumno = generar_id_secuencial(datos, "Alumnos","ALU")
+    id_alumno = generar_id_secuencial(datos, "Alumnos","ALU",grupo=grupo)
     email_corporativo = generar_email_corporativo(id_alumno)
 
     alumno = {
@@ -351,12 +354,26 @@ def alta_conserje(datos: dict[str, list[dict]]) -> None:
     datos["Conserjeria"].append(conserje)
     print(f"Conserje dado de alta con id {id_persona}, turno de {turno.lower()}.")
 
+
+def guardar_datos(datos):
+    try:
+        with pd.ExcelWriter(FILE_PATH, mode="w", engine="openpyxl") as xls:
+            for nombre_hoja, lista_dicts in datos.items():
+                df = pd.DataFrame(lista_dicts)
+                df.to_excel(xls,sheet_name=nombre_hoja,index=False)
+        print("Se han guardado los datos")
+    except:
+        print("No se ha podido guardar los datos")
+        
+        
+
 while True:
     mostrar_menu_principal()
     opcion = pedir_entero("Seleccione una opción",1,15)
     match (opcion):
         case 1:
             alta_alumno(datos)
+            guardar_datos(datos)
         case 2:
             alta_profesor(datos)
         case 3:
