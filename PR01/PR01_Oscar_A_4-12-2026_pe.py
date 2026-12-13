@@ -144,14 +144,12 @@ def generar_lista_alertas(datos: dict[str, list[dict]]) -> list[str]:
 ]
     alertas.extend(validar_grupos_alumnos(datos))
     return [alerta for alerta in alertas if alerta]
+
 def alerta_principal(datos):
     lista_alertas = generar_lista_alertas(datos)
     print(f"[!] ALERTAS Y ESTADO DEL CENTRO")
     for alerta in lista_alertas:
         print(formateo_alerta(alerta))
-
-def generar_email_corporativo(id_persona: str) -> str:
-    return f"al{id_persona[3:]}@g.educaand.es"
 
 def mostrar_menu_principal():
     print("=" * 60)
@@ -175,6 +173,12 @@ def mostrar_menu_principal():
     print("14. Imprimir Expediente de Alumno")
     print("15. Guardar Cambios y Salir")
     print("=" * 60)
+
+
+def generar_email_corporativo(id_persona: str) -> str:
+    return f"al{id_persona[3:]}@g.educaand.es"
+
+
 
 def pedir_entero(mensaje, minimo, maximo):
     
@@ -212,16 +216,17 @@ def pedir_grupo(datos: dict[str, list[dict]]) -> str:
             return grupo
         print("Grupo no válido.")
 
-def generar_id_secuencial(datos: dict[str, list[dict]], hoja: str, prefijo: str, digitos: int = 2, grupo: str ='DAW1') -> str:
+def generar_id_secuencial(datos: dict[str, list[dict]], hoja: str, prefijo: str, digitos: int = 2, grupo: str ='') -> str:
 
     numeraciones = []
 
+    # ponemos el número del grupo al prefijo una sola vez
+    prefijo = prefijo + grupo[-1:]
+
     for persona in datos[hoja]:
         id_persona = str(persona["id_persona"])
-        # si el id empieza por el prefijo, significa que es del tipo de persona que buscamos
+        # si el id empieza por el prefijo, es del tipo de persona y grupo que buscamos
         if id_persona.startswith(prefijo):
-            # sacamos el prefijo y le ponemos el número del grupo 
-            prefijo = prefijo+grupo[-1] 
             # sacamos la parte numérica desde la longitud del prefijo hasta el final
             parte_numerica = id_persona[len(prefijo):]
             # la pasamos a número para poder sumar
@@ -275,7 +280,34 @@ def alta_alumno(datos: dict[str, list[dict]]):
     }
     if alumno:
         datos["Alumnos"].append(alumno)
+
+        matricular_asignaturas(datos,id_alumno,grupo,alumno["curso_academico"])
+
         print(f"Alumno dado de alta correctamente con id: {id_alumno}")
+
+def matricular_asignaturas(datos: dict[str, list[dict]], id_alumno: str,
+                           grupo: str, curso: str) -> None:
+    # cogemos de los datos las asignaturas del grupo del alumno
+    asignaturas = [
+        asignatura["id_asignatura"]
+        for asignatura in datos["Asignaturas"]
+        if asignatura["grupo"] == grupo
+    ]
+
+    if not asignaturas:
+        print(f"Aviso: no hay asignaturas para el grupo {grupo}.")
+
+    for id_asignatura in asignaturas:
+        datos["Notas"].append({
+            "curso_academico": curso,
+            "id_alumno": id_alumno,
+            "grupo": grupo,
+            "id_asignatura": id_asignatura,
+            "trimestre_1": "",
+            "trimestre_2": "",
+            "evaluacion_final_1": "",
+            "evaluacion_final_2": "",
+        })
 
 def generar_email_profesor(datos: dict[str, list[dict]], nombre: str, apellidos: str) -> str:
     # tabla para quitar tildes y ñ
@@ -310,7 +342,7 @@ def obtener_asignaturas_profesor(profesor: dict) -> list:
 def alta_profesor(datos: dict[str, list[dict]]) -> None:
     nombre = pedir_texto("Nombre")
     apellidos = pedir_texto("Apellidos")
-    telefono = pedir_texto("Teléfono")
+    telefono = int(pedir_texto("Teléfono"))
     email_personal = pedir_texto("Email personal")
 
     id_persona = generar_id_secuencial(datos, "Profesores", "PROF")
@@ -334,7 +366,7 @@ def alta_profesor(datos: dict[str, list[dict]]) -> None:
 def alta_conserje(datos: dict[str, list[dict]]) -> None:
     nombre = pedir_texto("Nombre")
     apellidos = pedir_texto("Apellidos")
-    telefono = pedir_texto("Teléfono")
+    telefono = int(pedir_texto("Teléfono"))
     email_personal = pedir_texto("Email personal")
     turno = pedir_turno()
 
@@ -354,6 +386,70 @@ def alta_conserje(datos: dict[str, list[dict]]) -> None:
     datos["Conserjeria"].append(conserje)
     print(f"Conserje dado de alta con id {id_persona}, turno de {turno.lower()}.")
 
+def alta_limpieza(datos: dict[str, list[dict]]) -> None:
+    nombre = pedir_texto("Nombre")
+    apellidos = pedir_texto("Apellidos")
+    telefono = int(pedir_texto("Teléfono"))
+    email_personal = pedir_texto("Email personal")
+    turno = pedir_turno()
+    zona_asignada = pedir_texto("Zona asignada (Planta Baja, Planta 1, Planta 2...)")
+
+    id_persona = generar_id_secuencial(datos, "Limpieza", "LMP", 3)
+
+    limpiador = {
+        "id_persona": id_persona,
+        "nombre": nombre,
+        "apellidos": apellidos,
+        "telefono": telefono,
+        "email_corporativo": "N/A",
+        "email_personal": email_personal,
+        "fecha_ingreso": date.today().isoformat(),
+        "fecha_salida": "",
+        "turno": turno,
+        "zona_asignada": zona_asignada,
+    }
+    datos["Limpieza"].append(limpiador)
+    print(f"Personal de limpieza dado de alta con id {id_persona}, turno de {turno.lower()}.")
+
+def baja_persona(datos: dict[str, list[dict]], id_persona: str, hoja: str):
+
+    persona = [persona for persona in datos[hoja] if persona["id_persona"] == id_persona]
+
+    if persona:
+        persona_encontrada = persona[0]
+    else:
+        print("Esa persona no se ha encontrado")
+        return
+    
+    if persona_encontrada["fecha_salida"]:
+        print("Esa persona ya está dada de baja")
+        return
+
+    persona_encontrada["fecha_salida"] = date.today().isoformat()
+    print(f"La persona {persona_encontrada['nombre']} ha sido dada de baja con fecha {persona_encontrada['fecha_salida']}")
+    
+def listar_y_dar_de_baja(datos: dict[str, list[dict]], hoja: str, tipo: str) -> None:
+    print(f"\n--- {tipo}: personas de alta ---")
+    for persona in datos[hoja]:
+        if not persona["fecha_salida"]:
+            print(f"{persona['id_persona']} - {persona['nombre']} {persona['apellidos']}")
+
+    id_persona = pedir_texto("Id de la persona a dar de baja").strip().upper()
+    baja_persona(datos, id_persona, hoja)
+
+def baja_alumno(datos: dict[str, list[dict]]) -> None:
+    listar_y_dar_de_baja(datos, "Alumnos", "Alumnado")
+
+def baja_profesor(datos: dict[str, list[dict]]) -> None:
+    listar_y_dar_de_baja(datos, "Profesores", "Profesorado")
+
+
+def baja_conserje(datos: dict[str, list[dict]]) -> None:
+    listar_y_dar_de_baja(datos, "Conserjeria", "Conserjería")
+
+
+def baja_limpieza(datos: dict[str, list[dict]]) -> None:
+    listar_y_dar_de_baja(datos, "Limpieza", "Limpieza")
 
 def guardar_datos(datos):
     try:
@@ -373,10 +469,19 @@ while True:
     match (opcion):
         case 1:
             alta_alumno(datos)
-            guardar_datos(datos)
         case 2:
             alta_profesor(datos)
         case 3:
             alta_conserje(datos)
+        case 4:
+            alta_limpieza(datos)
+        case 5:
+            baja_alumno(datos)
+        case 6:
+            baja_profesor(datos)
+        case 7:
+            baja_conserje(datos)
+        case 8:
+            baja_limpieza(datos)
         case 15:
             break
