@@ -179,6 +179,20 @@ def generar_email_corporativo(id_persona: str) -> str:
     return f"al{id_persona[3:]}@g.educaand.es"
 
 
+def pedir_zona() -> str:
+    zonas = ["Planta Baja", "Planta 1", "Planta 2"]
+
+    while True:
+        print("\nZonas disponibles:")
+        for numero, zona in enumerate(zonas, start=1):
+            print(f"{numero}. {zona}")
+
+        opcion = pedir_texto("Elige una zona (1-3)").strip()
+
+        if opcion in ["1", "2", "3"]:
+            return zonas[int(opcion) - 1]
+
+        print("Opción no válida")
 
 def pedir_entero(mensaje, minimo, maximo):
     
@@ -392,7 +406,7 @@ def alta_limpieza(datos: dict[str, list[dict]]) -> None:
     telefono = int(pedir_texto("Teléfono"))
     email_personal = pedir_texto("Email personal")
     turno = pedir_turno()
-    zona_asignada = pedir_texto("Zona asignada (Planta Baja, Planta 1, Planta 2...)")
+    zona_asignada = pedir_zona()
 
     id_persona = generar_id_secuencial(datos, "Limpieza", "LMP", 3)
 
@@ -451,6 +465,49 @@ def baja_conserje(datos: dict[str, list[dict]]) -> None:
 def baja_limpieza(datos: dict[str, list[dict]]) -> None:
     listar_y_dar_de_baja(datos, "Limpieza", "Limpieza")
 
+def cambiar_turno(datos: dict[str, list[dict]]) -> None:
+    hojas = ["Conserjeria","Limpieza"]
+
+    for hoja in hojas:
+        print(f"\n--- {hoja}: personas disponibles ---")
+        for persona in datos[hoja]:
+            if not persona["fecha_salida"]:
+                print(f"{persona['id_persona']} - Nombre y apellidos: {persona['nombre']} {persona['apellidos']} - Turno: {persona['turno']}")
+
+    id_pedido = pedir_texto("Dime el id de la persona que quieres cambiar el turno").strip().upper()
+    coincidencias = [persona for hoja in hojas for persona in datos[hoja] if persona["id_persona"] == id_pedido and not persona["fecha_salida"]]
+
+    if not coincidencias:
+        print("Esa persona no se ha encontrado")
+        return
+    
+    persona_encontrada = coincidencias[0]
+
+    turno = pedir_turno()
+
+    persona_encontrada["turno"] = turno
+
+    print(f"Se ha cambiado el turno de {persona_encontrada['nombre']} con id {persona_encontrada['id_persona']} a {turno}")
+
+def cambiar_zona(datos: dict[str, list[dict]]) -> None:
+    print("\n--- Limpieza: personas disponibles ---")
+    for persona in datos["Limpieza"]:
+        if not persona["fecha_salida"]:
+            print(f"{persona['id_persona']} - Nombre y apellidos: {persona['nombre']} {persona['apellidos']} - Zona: {persona['zona_asignada']}")
+
+    id_pedido = pedir_texto("Dime el id de la persona a la que quieres cambiar la zona").strip().upper()
+    coincidencias = [persona for persona in datos["Limpieza"] if persona["id_persona"] == id_pedido and not persona["fecha_salida"]]
+
+    if not coincidencias:
+        print("Esa persona no se ha encontrado")
+        return
+
+    persona_encontrada = coincidencias[0]
+    zona = pedir_zona()
+    persona_encontrada["zona_asignada"] = zona
+
+    print(f"Se ha cambiado la zona de {persona_encontrada['nombre']} con id {persona_encontrada['id_persona']} a {zona}")
+
 def guardar_datos(datos):
     try:
         with pd.ExcelWriter(FILE_PATH, mode="w", engine="openpyxl") as xls:
@@ -483,5 +540,10 @@ while True:
             baja_conserje(datos)
         case 8:
             baja_limpieza(datos)
+        case 9:
+            cambiar_turno(datos)
+        case 10:
+            cambiar_zona(datos)
         case 15:
+            guardar_datos(datos)
             break
