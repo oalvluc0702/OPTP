@@ -508,6 +508,182 @@ def cambiar_zona(datos: dict[str, list[dict]]) -> None:
 
     print(f"Se ha cambiado la zona de {persona_encontrada['nombre']} con id {persona_encontrada['id_persona']} a {zona}")
 
+def pedir_asignatura(datos: dict[str, list[dict]]) -> str | None:
+    disponibles = [a["id_asignatura"] for a in datos["Asignaturas"] if not a["id_profesor_asignado"]]
+
+    for asignatura in datos["Asignaturas"]:
+        texto = f"{asignatura['id_asignatura']} (disponible)" if not asignatura["id_profesor_asignado"] else f"{asignatura['id_asignatura']} (no disponible)"
+        print(texto)
+    if not disponibles:
+        print("No hay asignaturas disponibles")
+        return None
+    
+    while True:
+        id_asignatura = input("Escribe el nombre de la asignatura que quieras y esté disponible").strip().upper()
+
+        if id_asignatura in disponibles:
+            return id_asignatura
+
+        print("La asignatura no existe o no está disponible")
+
+def contar_asignaturas(datos: dict[str, list[dict]], id_profesor: str) -> int:
+    return len([a for a in datos["Asignaturas"] if a["id_profesor_asignado"] == id_profesor])
+
+def asignar_profesor(datos: dict[str, list[dict]], id_profesor: str, id_asignatura: str) -> None:
+    for asignatura in datos["Asignaturas"]:
+        if asignatura["id_asignatura"] == id_asignatura:
+            asignatura["id_profesor_asignado"] = id_profesor
+            break
+
+    for profesor in datos["Profesores"]:
+        if profesor["id_persona"] == id_profesor:
+            asignaturas = obtener_asignaturas_profesor(profesor)
+            asignaturas.append(id_asignatura)
+            profesor["asignaturas_impartidas"] = ", ".join(asignaturas)
+            break
+
+
+
+def asignar_profesor_asignatura(datos: dict[str, list[dict]]) -> None:
+    profesores = [p for p in datos["Profesores"] if esta_activo(p)]
+
+    if not profesores:
+        print("No hay profesores activos.")
+        return
+
+    for index, profesor in enumerate(profesores, start=1):
+        print(f"{index}. {profesor['id_persona']} - {profesor['nombre']} ({len(obtener_asignaturas_profesor(profesor))}) asignaturas)")
+
+    while True:
+        indice_profesor = pedir_entero("Dime qué profesor quieres elegir (número de la lista)", 1, len(profesores))
+        profesor = profesores[indice_profesor - 1]
+
+        if obtener_asignaturas_profesor(profesor) >= 4:
+            print("Ese profesor tiene el máximo de asignaturas asignadas")
+        else:
+            id_profesor = profesor["id_persona"]
+            break
+
+    id_asignatura = pedir_asignatura(datos)
+
+    if id_asignatura is None:
+        return
+
+    asignar_profesor(datos, id_profesor, id_asignatura)
+    print(f"Asignatura {id_asignatura} asignada a {id_profesor}")
+
+def validar_grupo(grupo: str, errores: list[str]) -> bool:
+    for error in errores:
+        if grupo in error:
+            return True
+    return False
+
+def validar_asignatura_elegida(lista_asignaturas: list[dict], asignatura_elegida: str) -> bool:
+    for asignatura in lista_asignaturas:
+        if asignatura_elegida == asignatura["id_asignatura"]:
+            return True
+    return False
+
+def tiene_nota(nota) -> bool:
+    return nota is not None and nota != ""
+
+def mostrar_convocatorias() -> list[str]:
+    convocatorias = ["Trimestre 1",
+                     "Trimestre 2",
+                     "Evaluación Final 1",
+                     "Evaluación Final 2"]
+    for numero, nombre in enumerate(convocatorias, start=1):
+        print(f"{numero}. {nombre}")
+
+    # esta función convierte "Trimestre 1" en "trimestre_1" y "Evaluación Final 1" en "evaluacion_final_1" para luego poder pasarlo a datos con mayor facilidad
+
+    return list(map(lambda convocatoria: "_".join(convocatoria.split()).lower().replace("ó","o"), convocatorias))
+
+def pedir_nota() -> float:
+    while True:
+        texto = input("Nota (0-10): ").strip().replace(",", ".")
+        try:
+            valor = float(texto)
+        except ValueError:
+            print("Eso no es un número.")
+            continue
+
+        if 0 <= valor <= 10:
+            return int(valor) if valor.is_integer() else valor
+
+        print("La nota debe estar entre 0 y 10.")
+
+def modificar_nota(datos: dict[str, list[dict]], convocatoria: str, id_alumno: str, id_asignatura: str) -> None:
+
+    for fila in datos["Notas"]:
+
+        if fila["id_alumno"] == id_alumno and fila["id_asignatura"] == id_asignatura:
+
+            if tiene_nota(fila[convocatoria]):
+
+                print(f"Nota actual: {fila[convocatoria]}")
+
+                respuesta = input("¿Desea modificarla? (S/N): ").strip().upper()
+
+                if respuesta != "S":
+
+                    print("No se ha modificado la nota.")
+                    return
+
+            fila[convocatoria] = pedir_nota()
+
+            print(f"Nota guardada: {fila[convocatoria]}")
+            return
+
+    print("Ese alumno no está matriculado en esa asignatura.")
+
+def introducir_modificar_nota_individual(datos: dict[str, list[dict]]) -> None:
+    validacion_grupo = validar_grupos_alumnos(datos)
+
+    while True:
+        grupo = pedir_grupo(datos)
+        if not validar_grupo(grupo, validacion_grupo):
+            break
+        print("Ese grupo tiene errores de validación. Elige otro.")
+
+    alumnos_por_grupo = [a for a in datos["Alumnos"] if a["grupo_actual"] == grupo]
+
+    if not alumnos_por_grupo:
+        print("Ese grupo no tiene alumnos.")
+        return
+
+    for index, alumno in enumerate(alumnos_por_grupo,start=1):
+        print(f"{index}. {alumno['id_persona']} - {alumno['nombre']} {alumno['apellidos']}")
+
+    index_alumno = pedir_entero("Numero de alumno",1,len(alumnos_por_grupo))
+
+    alumno = alumnos_por_grupo[index_alumno -1]
+
+    asignaturas_por_grupo = [asignatura for asignatura in datos["Asignaturas"] if asignatura["grupo"] == grupo]
+
+
+    for asignatura in asignaturas_por_grupo:
+        print(f"id: {asignatura['id_asignatura']}")
+    while True:
+
+        asignatura_elegida = pedir_texto("Id de la asignatura a elegir").strip().upper()
+
+        if validar_asignatura_elegida(asignaturas_por_grupo,asignatura_elegida):
+            break
+
+        print("Esa asignatura no pertenece a las asignaturas del grupo o directamente no existe")
+
+    convocatorias = mostrar_convocatorias()
+
+    opcion = pedir_entero("¿Cuál quieres elegir?",1,4)
+
+    modificar_nota(datos,convocatorias[opcion - 1], alumno["id_persona"], asignatura_elegida)
+
+            
+    
+        
+    
+
 def guardar_datos(datos):
     try:
         with pd.ExcelWriter(FILE_PATH, mode="w", engine="openpyxl") as xls:
@@ -517,9 +693,10 @@ def guardar_datos(datos):
         print("Se han guardado los datos")
     except:
         print("No se ha podido guardar los datos")
-        
-        
 
+   
+        
+print(datos["Notas"])
 while True:
     mostrar_menu_principal()
     opcion = pedir_entero("Seleccione una opción",1,15)
@@ -544,6 +721,10 @@ while True:
             cambiar_turno(datos)
         case 10:
             cambiar_zona(datos)
+        case 11:
+            asignar_profesor_asignatura(datos)
+        case 12:
+            introducir_modificar_nota_individual(datos)
         case 15:
             guardar_datos(datos)
             break
